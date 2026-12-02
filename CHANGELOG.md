@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.18.0
+
+### Added
+
+- oh-my-pi (OMP 19.4.1) host entry (`extensions/omp.js`, registered via `omp.extensions`) backed by a host-neutral extension core (`src/extension-core.ts`), OMP's native masked secret input (`ctx.ui.input(..., { secret: true })`), and display-only `excludeFromContext: true` result rendering while sharing Pi's credential store (#51).
+- Host-neutral `pi-typesafe/login` subpath export (`loginWithPrompt`, `ensureApiKey`, `transitionLogin`, `LoginOptions`) taking an injected `prompt` callback without importing Pi's TUI; `pi-typesafe/ui` preserves the existing Pi signatures unchanged (#51).
+
 ## 0.17.0
 
 ### Added
