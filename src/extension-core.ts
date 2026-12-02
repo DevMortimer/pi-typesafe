@@ -258,7 +258,7 @@ function format(result: Evaluation<Questions>, expanded = false): string {
   return lines.join("\n");
 }
 
-/** Native Pi registration; importing the root library does not load this module. */
+/** Host-neutral extension registration; importing the root library does not load this module. */
 export default function typesafeExtension(pi: ExtensionAPI, adapter: { Text: typeof PiText; loginWithPrompt: typeof PiLogin }): void {
   const { Text, loginWithPrompt } = adapter;
   // Resolved once per process: the backend names the host every request goes to, so it cannot change mid-session.

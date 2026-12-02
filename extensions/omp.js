@@ -5,12 +5,17 @@ import { loginWithPrompt } from "../dist/login.js";
 export default function ompTypeSafe(pi) {
   const host = new Proxy(pi, {
     get(target, key) {
-      if (key === "registerEntryRenderer") return (type, render) => pi.registerMessageRenderer(type, (message, options, theme) => render({ data: message.details }, options, theme));
-      if (key === "appendEntry") return (customType, data) => {
-        pi.appendEntry(customType, data);
-        pi.sendMessage({ customType, content: "TypeSafe result", details: data, display: true, excludeFromContext: true });
-      };
-      return Reflect.get(target, key);
+      if (key === "registerEntryRenderer") {
+        return (type, render) => target.registerMessageRenderer(type, (message, options = {}, theme) => render({ data: message?.details }, options, theme));
+      }
+      if (key === "appendEntry") {
+        return (customType, data) => {
+          target.appendEntry(customType, data);
+          target.sendMessage({ customType, content: "TypeSafe result", details: data, display: true, excludeFromContext: true });
+        };
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
     },
   });
   typesafeExtension(host, {

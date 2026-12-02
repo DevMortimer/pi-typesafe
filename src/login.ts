@@ -136,17 +136,17 @@ function restoreFile(path: string, snapshot: FileSnapshot): void {
   }
 }
 
+export interface LoginOptions {
+  backend?: BackendSpec;
+  prompt: (label: string) => Promise<string | undefined>;
+}
+
 /**
  * Prompt for one backend's key (hidden input), prove it before saving, and store it for every pi-typesafe consumer.
  * A backend whose model list is public is proved with one judge question instead, because that list accepts any key.
  * Resolves to undefined when the user cancels. Rejects with TypeSafeIntegrationError for an invalid or unverifiable
  * key. Refuses when the backend's environment variable is set, because the environment would shadow the stored key.
  */
-export interface LoginOptions {
-  backend?: BackendSpec;
-  prompt: (label: string) => Promise<string | undefined>;
-}
-
 export async function loginWithPrompt(ctx: { hasUI: boolean }, options: LoginOptions): Promise<LoginResult | undefined> {
   const spec = options.backend ?? DEFAULT_BACKEND;
   const config = resolveBackend(spec);
