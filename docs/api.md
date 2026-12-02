@@ -161,9 +161,11 @@ console.log(formatCalibration(calibrate("action guard", samplesOf(results).sampl
 
 `replay` stops on a `budget` failure like the batching calls, turns non-finite scorer outputs (`NaN`, `Infinity`) into `status: "failed"` (`score: undefined`, error `"The scorer returned a non-finite score."`) at the replay boundary, and reports each failure with the scorer's own message unless you pass `describeError`.
 
-## Login helpers: `pi-typesafe/ui`
+## Login helpers: `pi-typesafe/ui` and `pi-typesafe/login`
 
-`ensureApiKey(ctx, { backend })`, `loginWithPrompt(ctx, { backend })`, and `promptForApiKey(ctx, label)` use the same hidden input as `/typesafe login`. `ensureApiKey` returns the existing key source, or prompts, proves, and stores a key for that backend (`undefined` when the user cancels). The proof is the backend's model list when that list checks the key; otherwise it is one judge request, because a public list accepts any key. `loginWithPrompt` resolves to `{ path, models? }` — `models` is absent when one request proved the key. These need Pi's TUI, so call them only from extension command handlers.
+`pi-typesafe/ui` exports `ensureApiKey(ctx, { backend })`, `loginWithPrompt(ctx, { backend })`, and `promptForApiKey(ctx, label)` using Pi's hidden input dialog. `ensureApiKey` returns the existing key source, or prompts, proves, and stores a key for that backend (`undefined` when the user cancels). The proof is the backend's model list when that list checks the key; otherwise it is one judge request, because a public list accepts any key. `loginWithPrompt` resolves to `{ path, models? }` — `models` is absent when one request proved the key. These need Pi's TUI, so call them only from extension command handlers.
+
+`pi-typesafe/login` exports the host-neutral `ensureApiKey(ctx, { backend, prompt })`, `loginWithPrompt(ctx, { backend, prompt })`, and `transitionLogin` without importing Pi's TUI, so other hosts (such as OMP) can plug in their own masked secret prompt while sharing the exact same verification, rollback, and credential-store rules.
 
 ## One agent tool
 
