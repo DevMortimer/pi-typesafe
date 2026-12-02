@@ -21,7 +21,7 @@ import {
   transitionWardenS1Hint,
 } from "../src/hint.js";
 import type { WardenS1HintState, WardenS1HintTriggerKind } from "../src/hint.js";
-import { ensureApiKey, loginWithPrompt } from "../src/login.js";
+import { ensureApiKey, loginWithPrompt } from "../src/ui.js";
 import { daemonMetadataPath } from "../src/warden-s1-daemon.js";
 
 const ENV_KEYS = [

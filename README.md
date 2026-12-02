@@ -26,6 +26,8 @@ Then, inside Pi:
 
 Requires Pi 0.85 or newer and Node.js 22.19 or newer. It runs under Bun as well, where Pi ships: there the judge transport replays each response body, because Bun 1.4.4 marks a body used once a reader on it is released. Usage is billed to your TypeSafe account. For CI or scripts set `TYPESAFE_API_KEY` in the environment instead; it takes precedence over the stored key. Do not paste the key into chat, command arguments, or project files.
 
+OMP 19.4.1 uses the separate `omp.extensions` entry and its native masked input dialog. Install with `omp plugin install npm:pi-typesafe`. Other OMP versions are not yet covered. Credentials keep the same store as Pi (`~/.pi/agent/pi-typesafe`, or `PI_CODING_AGENT_DIR/pi-typesafe` when set); switching hosts does not migrate or duplicate keys.
+
 ## The three question types
 
 Jev answers three kinds of question about the state you send. Every question in a request runs in parallel and in isolation, so adding questions barely changes the latency.

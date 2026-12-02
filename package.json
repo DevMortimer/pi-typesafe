@@ -35,6 +35,10 @@
       "types": "./dist/ui.d.ts",
       "import": "./dist/ui.js"
     },
+    "./login": {
+      "types": "./dist/login.d.ts",
+      "import": "./dist/login.js"
+    },
     "./calibrate": {
       "types": "./dist/calibrate.d.ts",
       "import": "./dist/calibrate.js"
@@ -53,6 +57,9 @@
       "./extensions/index.js"
     ],
     "image": "https://raw.githubusercontent.com/DevMortimer/pi-typesafe/main/docs/preview.png"
+  },
+  "omp": {
+    "extensions": ["./extensions/omp.js"]
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

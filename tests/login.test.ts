@@ -8,7 +8,8 @@ import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { authStatePath, clearAuthState, recordAuthVerified } from "../src/auth.js";
 import { resolveBackend } from "../src/backends.js";
 import { TypeSafeIntegrationError } from "../src/errors.js";
-import { ensureApiKey, loginWithPrompt, transitionLogin } from "../src/login.js";
+import { ensureApiKey, loginWithPrompt } from "../src/ui.js";
+import { ensureApiKey as ensureWithPrompt, loginWithPrompt as loginWithAdapter, transitionLogin } from "../src/login.js";
 import type { LoginEvent, LoginState } from "../src/login.js";
 import { openUsageLedger, usagePath } from "../src/usage.js";
 
@@ -157,6 +158,29 @@ test("judge-probe login isolates usage.json and restores auth-state.json when a 
     clearAuthState();
     await rm(usagePath(), { force: true });
   }
+});
+
+test("host prompt uses the same verification and storage path without a Pi UI", async () => {
+  const context = { hasUI: true };
+  const prompt = async (label: string) => {
+    assert.equal(label, "TypeSafe");
+    return customResult;
+  };
+  assert.equal(await ensureWithPrompt(context, { prompt }), undefined);
+  assert.equal(modelListCalls, 0);
+  assert.equal(existsSync(storedPath()), false);
+  customResult = "ts_live_key_0123456789abcdef";
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ error: { message: "rejected" } }, { status: 401 });
+  try {
+    await assert.rejects(loginWithAdapter(context, { prompt }), /401/);
+    assert.equal(existsSync(storedPath()), false);
+  } finally {
+    globalThis.fetch = fetch;
+  }
+  assert.deepEqual(await ensureWithPrompt(context, { prompt }), { source: "stored", login: { path: storedPath(), models: 2 } });
+  assert.equal(modelListCalls, 1);
+  assert.equal(statSync(storedPath()).mode & 0o777, 0o600);
 });
 
 test("transitionLogin table proves every valid login stage transition and rejects out-of-order moves", () => {

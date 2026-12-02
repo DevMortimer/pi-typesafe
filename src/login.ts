@@ -1,7 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { noul } from "@typesafe-ai/sdk";
-import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { authState, authStatePath } from "./auth.js";
 import { DEFAULT_BACKEND, resolveBackend } from "./backends.js";
 import type { BackendSpec, ResolvedBackend } from "./backends.js";
@@ -9,7 +8,6 @@ import { createTypeSafe } from "./client.js";
 import { keySituation, normalizeApiKey, storeApiKey } from "./credentials.js";
 import type { KeySource } from "./credentials.js";
 import { TypeSafeIntegrationError } from "./errors.js";
-import { promptForApiKey } from "./key-prompt.js";
 import { emptyTotals, localDay } from "./usage.js";
 import type { UsageLedger } from "./usage.js";
 
@@ -144,7 +142,12 @@ function restoreFile(path: string, snapshot: FileSnapshot): void {
  * Resolves to undefined when the user cancels. Rejects with TypeSafeIntegrationError for an invalid or unverifiable
  * key. Refuses when the backend's environment variable is set, because the environment would shadow the stored key.
  */
-export async function loginWithPrompt(ctx: ExtensionCommandContext, options: { backend?: BackendSpec } = {}): Promise<LoginResult | undefined> {
+export interface LoginOptions {
+  backend?: BackendSpec;
+  prompt: (label: string) => Promise<string | undefined>;
+}
+
+export async function loginWithPrompt(ctx: { hasUI: boolean }, options: LoginOptions): Promise<LoginResult | undefined> {
   const spec = options.backend ?? DEFAULT_BACKEND;
   const config = resolveBackend(spec);
   let state: LoginState = { stage: "precheck", spec, config };
@@ -172,7 +175,7 @@ export async function loginWithPrompt(ctx: ExtensionCommandContext, options: { b
 
   let entered: string | undefined;
   try {
-    entered = await promptForApiKey(ctx, config.label);
+    entered = await options.prompt(config.label);
   } catch (error) {
     advance({ type: "failed", error });
     throw error;
@@ -230,7 +233,7 @@ export type EnsureApiKeyResult =
  * permissions problem stays visible; the result shape is frozen for existing callers. Every backend has a login store,
  * so the prompt proves the key against the backend it was asked for and saves it under that backend.
  */
-export async function ensureApiKey(ctx: ExtensionCommandContext, options: { backend?: BackendSpec } = {}): Promise<EnsureApiKeyResult | undefined> {
+export async function ensureApiKey(ctx: { hasUI: boolean }, options: LoginOptions): Promise<EnsureApiKeyResult | undefined> {
   const backend = options.backend ?? DEFAULT_BACKEND;
   const config = resolveBackend(backend);
   if (config.local) {
@@ -241,6 +244,6 @@ export async function ensureApiKey(ctx: ExtensionCommandContext, options: { back
   const situation = keySituation(backend);
   if (situation.kind === "environment" || situation.kind === "stored") return { source: situation.kind };
   if (situation.kind === "unusable") throw new TypeSafeIntegrationError("configuration", situation.reason);
-  const login = await loginWithPrompt(ctx, { backend });
+  const login = await loginWithPrompt(ctx, options);
   return login ? { source: "stored", login } : undefined;
 }
