@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- On the `openrouter` backend, `evaluate(request, { sessionId, trace })` sends OpenRouter's observability fields: `session_id`, and `trace` with `trace_id`, `trace_name`, `span_name`, `generation_name`, and `parent_span_id` from the new `Trace` type (#19). `evaluateMany`, `evaluateAll`, and `ask` take the same options and send them with every request. `sessionId` and each trace field are validated on every backend as nonempty strings of at most 256 characters, and no other backend receives them.
+- Evaluations and successful `ask` answers carry the response `id` and `provider` a backend reports, such as OpenRouter's `gen-dec-…` id and `TypeSafe` (#19). Each is passed on only when it is 1–256 printable ASCII characters with no leading or trailing space; a missing or malformed one is left out, never an error.
+
+### Docs
+
+- Document Jev's context window on OpenRouter, 262,144 tokens, and the roughly 32,000 bytes of text above which a request runs in TypeSafe's long-context mode, next to the byte-based `maxInputBytes` limit in the README and the API reference (#19).
+
 ## 0.18.0
 
 ### Added

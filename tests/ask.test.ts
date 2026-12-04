@@ -5,7 +5,7 @@ import type { Judge } from "../src/ask.js";
 import { TypeSafeIntegrationError, classifyError, safeError } from "../src/errors.js";
 import type { ErrorDisposition } from "../src/errors.js";
 import { noul } from "../src/index.js";
-import type { Evaluation } from "../src/client.js";
+import type { Evaluation, EvaluationOptions } from "../src/client.js";
 import { APIConnectionError, APIError, APITimeoutError, APIUserAbortError } from "@typesafe-ai/sdk";
 import type { Questions, SystemOneRequest, SystemOneResult } from "@typesafe-ai/sdk";
 
@@ -29,6 +29,25 @@ test("a successful ask returns the typed answers, model, usage, and duration", a
   assert.equal(answer.model, "jev-test");
   assert.equal(answer.usage.input_tokens, 12);
   assert.equal(answer.elapsedMs, 7);
+});
+
+test("ask passes the session and trace to evaluate and returns the response id and provider it was given", async () => {
+  let seen: EvaluationOptions | undefined;
+  const judge: Judge = {
+    evaluate: async <Q extends Questions>(_request: SystemOneRequest<Q>, options?: EvaluationOptions): Promise<Evaluation<Q>> => {
+      seen = options;
+      return { ...result, id: "gen-dec-1789738314-X5e5eKGQdvR9rblyX250", provider: "TypeSafe", elapsedMs: 7 } as Evaluation<Q>;
+    },
+  };
+  const answer = await ask(judge, request, { timeoutMs: 1_000, sessionId: "session-1234", trace: { traceId: "trace-abc123" } });
+  assert.deepEqual(answer, { ok: true, id: "gen-dec-1789738314-X5e5eKGQdvR9rblyX250", provider: "TypeSafe", answers: result.answers, model: "jev-test", usage: result.usage, elapsedMs: 7 });
+  assert.deepEqual(Object.keys(seen ?? {}).sort(), ["sessionId", "signal", "trace"]);
+  assert.equal(seen?.sessionId, "session-1234");
+  assert.deepEqual(seen?.trace, { traceId: "trace-abc123" });
+  // An evaluation without them adds neither key to the answer.
+  const plain = await ask(judgeReturning(result), request);
+  assert.equal(Object.hasOwn(plain, "id"), false);
+  assert.equal(Object.hasOwn(plain, "provider"), false);
 });
 
 test("a typed failure comes back as data, with pi-typesafe's own code and message", async () => {
