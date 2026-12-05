@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.0
+
 ### Added
 
 - On the `openrouter` backend, `evaluate(request, { sessionId, trace })` sends OpenRouter's observability fields: `session_id`, and `trace` with `trace_id`, `trace_name`, `span_name`, `generation_name`, and `parent_span_id` from the new `Trace` type (#19). `evaluateMany`, `evaluateAll`, and `ask` take the same options and send them with every request. `sessionId` and each trace field are validated on every backend as nonempty strings of at most 256 characters, and no other backend receives them.
