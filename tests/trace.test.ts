@@ -50,6 +50,7 @@ test("OpenRouter's request carries the session and every trace field, in OpenRou
   // A field left out is not sent, and a session id goes as written, up to OpenRouter's 256 characters.
   const cases: Array<[EvaluationOptions, Record<string, unknown>]> = [
     [{ trace: { traceId: "trace-abc123" } }, { trace: { trace_id: "trace-abc123" } }],
+    [{ trace: Object.assign(Object.create(null), { traceId: "trace-abc123" }) as Trace }, { trace: { trace_id: "trace-abc123" } }],
     [{ sessionId: "séance 7" }, { session_id: "séance 7" }],
     [{ sessionId: "s".repeat(256), trace: { spanName: "t".repeat(256) } }, { session_id: "s".repeat(256), trace: { span_name: "t".repeat(256) } }],
     // Nothing to send is nothing sent: no options, and a trace with no fields, add no key to the body.
@@ -88,6 +89,10 @@ test("an invalid session or trace is a validation error on every backend, before
     [{ trace: null }, traceMessage],
     [{ trace: "pw-secret" }, traceMessage],
     [{ trace: ["pw-secret"] }, traceMessage],
+    [{ trace: new Date() }, traceMessage],
+    [{ trace: new Map() }, traceMessage],
+    [{ trace: /pw-secret/ }, traceMessage],
+    [{ trace: Object.create({ traceId: "pw-secret" }) }, traceMessage],
     [{ trace: { traceId: "trace-abc123", user: "pw-secret" } }, traceMessage],
     // OpenRouter's own names are not this option's: the snake_case form is refused, not passed through.
     [{ trace: { trace_id: "pw-secret" } }, traceMessage],
@@ -150,4 +155,24 @@ test("a session and trace count toward maxInputBytes, as the rest of the body do
   });
   assert.equal(calls, 1);
   assert.equal(client.getUsage().requestsStarted, 1);
+});
+
+test("evaluate and listModels forward only signal to the SDK, ignoring untyped request options", async () => {
+  const seenHeaders: Headers[] = [];
+  const client = createTypeSafe({
+    apiKey,
+    backend: "openrouter",
+    fetch: async (url, init) => {
+      seenHeaders.push(new Headers(init?.headers));
+      if (String(url).includes("/api/v1/models")) return Response.json({ data: [{ id: "typesafe/jev-1.13" }] });
+      return reply();
+    },
+  });
+  const smuggled = { headers: { "x-smuggled": "1" } } as unknown as EvaluationOptions;
+  await client.evaluate(sample(), smuggled);
+  await client.listModels(smuggled);
+  assert.equal(seenHeaders.length, 2);
+  for (const headers of seenHeaders) {
+    assert.equal(headers.get("x-smuggled"), null);
+  }
 });

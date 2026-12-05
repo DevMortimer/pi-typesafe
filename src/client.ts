@@ -526,7 +526,7 @@ export function createTypeSafe(options: TypeSafeOptions = {}): TypeSafe {
     },
     async listModels(callOptions: Pick<EvaluationOptions, "signal"> = {}): Promise<string[]> {
       try {
-        const models = await client.models.list(callOptions);
+        const models = await client.models.list(callOptions.signal === undefined ? {} : { signal: callOptions.signal });
         if (!Array.isArray(models)) throw new TypeSafeIntegrationError("response", `${backend.label} returned an unexpected model list.`);
         // A backend that serves its list publicly accepts any key, so a success there proves nothing about one.
         if (backend.modelsVerifyKey) syncAuth({ type: "verified" });
@@ -572,8 +572,14 @@ export function createTypeSafe(options: TypeSafeOptions = {}): TypeSafe {
         const cost = (backend.reportsCost === true ? reportedUsd(result.usage) : undefined) ?? (inputTokens * rateFor(sentModel)) / 1e6;
         attempt.succeed(inputTokens, outputTokens, cost);
         syncAuth({ type: "verified" });
-        const { id, provider, ...answered } = result as SystemOneResult<Q> & { id?: unknown; provider?: unknown };
-        return { ...responseIdentity(id, provider), ...answered, elapsedMs: Math.round(performance.now() - start) };
+        const { id, provider } = result as { id?: unknown; provider?: unknown };
+        return {
+          ...responseIdentity(id, provider),
+          model: result.model,
+          answers: result.answers,
+          usage: result.usage,
+          elapsedMs: Math.round(performance.now() - start),
+        };
       } catch (error) {
         const safe = safeError(error, backend);
         // The request was submitted, so it counts even when it fails; the reason stays visible in `authState()`.

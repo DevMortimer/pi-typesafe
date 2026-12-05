@@ -171,3 +171,24 @@ test("a missing or malformed response id or provider is left out and never fails
     assert.equal(bounds.provider, "Google AI Studio");
   }
 });
+
+test("unvalidated top-level upstream fields are not passed through on evaluate", async () => {
+  const client = createTypeSafe({
+    apiKey,
+    backend: "openrouter",
+    ledger: openUsageLedger({ path: ledgerPath() }),
+    fetch: async () => Response.json({
+      id: "gen-dec-test",
+      provider: "TypeSafe",
+      model: "typesafe/jev-1.13-20260917",
+      answers: { yes: { type: "noul", noul: 0.98 } },
+      usage: { input_tokens: 10, output_tokens: 20 },
+      annotations: [{ type: "url_citation", url: "https://example.com" }],
+      unexpected: "should-not-leak",
+    }),
+  });
+  const result = await client.evaluate(sample());
+  assert.deepEqual(Object.keys(result).sort(), ["answers", "elapsedMs", "id", "model", "provider", "usage"]);
+  assert.equal(Object.hasOwn(result, "annotations"), false);
+  assert.equal(Object.hasOwn(result, "unexpected"), false);
+});

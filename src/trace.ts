@@ -57,8 +57,11 @@ export function traceFields({ sessionId, trace }: { readonly sessionId?: string;
   const sent: Record<string, string> = {};
   if (trace !== undefined) {
     if (trace === null || typeof trace !== "object" || Array.isArray(trace)) refuse(TRACE_MESSAGE);
+    const prototype = Object.getPrototypeOf(trace);
+    if (prototype !== Object.prototype && prototype !== null) refuse(TRACE_MESSAGE);
     if (Object.keys(trace).some(key => !Object.hasOwn(TRACE_FIELDS, key))) refuse(TRACE_MESSAGE);
     for (const [field, wire] of Object.entries(TRACE_FIELDS) as Array<[keyof Trace, string]>) {
+      if (!Object.hasOwn(trace, field)) continue;
       const value = trace[field];
       if (value === undefined) continue;
       if (!validText(value)) refuse(`Trace ${field} must be a nonempty string of at most ${MAX_LENGTH} characters.`);
