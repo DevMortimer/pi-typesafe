@@ -1,5 +1,5 @@
 import type { Questions, SystemOneRequest, Usage } from "@typesafe-ai/sdk";
-import type { Evaluation, TypeSafe } from "./client.js";
+import type { Evaluation, EvaluationOptions, TypeSafe } from "./client.js";
 import { TypeSafeIntegrationError } from "./errors.js";
 import { resolveBackend } from "./backends.js";
 import type { BackendSpec } from "./backends.js";
@@ -101,10 +101,10 @@ export async function fanOut<I, O>(items: readonly I[], worker: (item: I, index:
   return results as Settled<O>[];
 }
 
-export interface BatchOptions {
+/** Pool settings, plus the signal, session, and trace every request in the batch carries. */
+export interface BatchOptions extends EvaluationOptions {
   /** Requests in flight at once. Default: DEFAULT_CONCURRENCY. */
   concurrency?: number;
-  signal?: AbortSignal;
 }
 
 /** Per-request outcomes plus the merged view callers usually want. */
@@ -178,8 +178,9 @@ export async function evaluateMany<Q extends Questions>(
   options: BatchOptions = {},
 ): Promise<BatchEvaluation<Q>> {
   const start = performance.now();
-  const results = await fanOut(requests, (request) => client.evaluate(prepareEvaluationRequest(request) as SystemOneRequest<Q>, options.signal ? { signal: options.signal } : {}), {
-    ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
+  const { concurrency, ...evaluationOptions } = options;
+  const results = await fanOut(requests, (request) => client.evaluate(prepareEvaluationRequest(request) as SystemOneRequest<Q>, evaluationOptions), {
+    ...(concurrency === undefined ? {} : { concurrency }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
     stopOn: stopsBatch,
   });
@@ -229,7 +230,8 @@ export async function evaluateAll<Q extends Questions>(
   request: SystemOneRequest<Q>,
   options: BatchOptions & { maxQuestions?: number } = {},
 ): Promise<BatchEvaluation<Q>> {
-  const limit = chunkSize(options.maxQuestions, (client.limits ?? DEFAULT_BACKEND_LIMITS).maxQuestions);
+  const { maxQuestions, ...batchOptions } = options;
+  const limit = chunkSize(maxQuestions, (client.limits ?? DEFAULT_BACKEND_LIMITS).maxQuestions);
   const chunks = splitQuestions(request as SystemOneRequest<Questions>, limit) as SystemOneRequest<Q>[];
-  return evaluateMany(client, chunks, options);
+  return evaluateMany(client, chunks, batchOptions);
 }

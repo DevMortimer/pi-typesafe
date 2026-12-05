@@ -12,6 +12,8 @@ import { TypeSafeIntegrationError, safeError } from "./errors.js";
 import { MOCK_WEIGHTS_ENV, getWardenS1Status } from "./local-model.js";
 import { DEFAULT_MAX_INPUT_BYTES, LOCAL_MAX_INPUT_BYTES, assertWithinByteLimit, prepareEvaluationRequest } from "./schema.js";
 import type { BackendLimits } from "./schema.js";
+import { traceFields } from "./trace.js";
+import type { Trace } from "./trace.js";
 import { DEFAULT_USD_PER_MTOK, capsFromEnvironment, estimateUsd, mergeCaps, openUsageLedger } from "./usage.js";
 import type { BlockedCap, SpendCaps, UsageLedger, UsageReport } from "./usage.js";
 import { attachHealthyDaemon, defaultWardenS1StateDir, ensureWardenS1Daemon } from "./warden-s1-daemon.js";
@@ -20,6 +22,7 @@ import type { DaemonEndpoint } from "./warden-s1-daemon.js";
 export { BACKEND_ENV, MODEL_ENV, backendFromEnvironment, backendHost, backendPrice, modelFromEnvironment, resolveBackend, sentModelId, DECISIONS_BACKENDS, DEFAULT_BACKEND } from "./backends.js";
 export type { BackendConfig, BackendEndpoint, BackendSpec, RegistryBackendConfig, ResolvedBackend, TypeSafeBackend } from "./backends.js";
 export type { Attribution } from "./attribution.js";
+export type { Trace } from "./trace.js";
 
 /** The paths the SDK appends to whatever base URL it is given. */
 const SDK_PATH = "/v1/systemone";
@@ -136,8 +139,20 @@ export interface TypeSafeOptions {
   /** Transport injection for extension authors and offline tests. */
   fetch?: Fetch;
 }
-export interface EvaluationOptions { signal?: AbortSignal }
-export type Evaluation<Q extends Questions> = SystemOneResult<Q> & { readonly elapsedMs: number };
+export interface EvaluationOptions {
+  signal?: AbortSignal;
+  /** Groups related requests in OpenRouter's logs and Broadcast; at most 256 characters. Sent only to the `openrouter` backend, never to the model's provider. Validated on every backend. */
+  sessionId?: string;
+  /** OpenRouter's trace keys for this request, forwarded to its Broadcast destinations. Sent only to the `openrouter` backend. Validated on every backend. */
+  trace?: Trace;
+}
+export type Evaluation<Q extends Questions> = SystemOneResult<Q> & {
+  /** The backend's id for this response, such as OpenRouter's `gen-dec-…`; absent when the backend sends none, or none that validates. */
+  readonly id?: string;
+  /** The provider that served the request, such as `TypeSafe` on OpenRouter; absent when the backend sends none, or none that validates. */
+  readonly provider?: string;
+  readonly elapsedMs: number;
+};
 
 /** Session counters for one client instance, plus what they cost: the cost a backend reported, else the estimate. */
 export interface UsageSnapshot {
@@ -175,7 +190,7 @@ export interface TypeSafe {
   /** One state, any number of questions: chunk to the backend's question limit, then fan out. Never throws. */
   evaluateAll<Q extends Questions>(request: SystemOneRequest<Q>, options?: BatchOptions & { maxQuestions?: number }): Promise<BatchEvaluation<Q>>;
   /** Model names available to the account. Verifies the key; does not count toward maxRequests. */
-  listModels(options?: EvaluationOptions): Promise<string[]>;
+  listModels(options?: Pick<EvaluationOptions, "signal">): Promise<string[]>;
   /** This client's session counters. */
   getUsage(): UsageSnapshot;
   /** Session counters, today's persisted totals, and the caps that stop the next request. */
@@ -245,6 +260,19 @@ function reportedUsd(usage: unknown): number | undefined {
   if (usage === null || typeof usage !== "object") return undefined;
   const { cost, is_byok: byok } = usage as { cost?: unknown; is_byok?: unknown };
   return byok !== true && typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
+}
+
+/** Printable ASCII with no leading or trailing space, so an upstream id or provider name carries no control character or terminal escape. */
+function validLabel(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 256 && /^[\x20-\x7E]+$/.test(value) && value.trim() === value;
+}
+
+/**
+ * The response `id` and `provider` a backend reported, OpenRouter's among them, each only when it validates. They name
+ * the response rather than answer a question, so a missing or malformed one is left out, never an error.
+ */
+function responseIdentity(id: unknown, provider: unknown): { id?: string; provider?: string } {
+  return { ...(validLabel(id) ? { id } : {}), ...(validLabel(provider) ? { provider } : {}) };
 }
 
 const CAP_LABELS: Record<BlockedCap["cap"], string> = {
@@ -496,9 +524,9 @@ export function createTypeSafe(options: TypeSafeOptions = {}): TypeSafe {
         budget: evaluateBudget(usage.requestsStarted, maxRequests, reached),
       };
     },
-    async listModels(callOptions: EvaluationOptions = {}): Promise<string[]> {
+    async listModels(callOptions: Pick<EvaluationOptions, "signal"> = {}): Promise<string[]> {
       try {
-        const models = await client.models.list(callOptions);
+        const models = await client.models.list(callOptions.signal === undefined ? {} : { signal: callOptions.signal });
         if (!Array.isArray(models)) throw new TypeSafeIntegrationError("response", `${backend.label} returned an unexpected model list.`);
         // A backend that serves its list publicly accepts any key, so a success there proves nothing about one.
         if (backend.modelsVerifyKey) syncAuth({ type: "verified" });
@@ -509,9 +537,11 @@ export function createTypeSafe(options: TypeSafeOptions = {}): TypeSafe {
     },
     async evaluate<Q extends Questions>(input: SystemOneRequest<Q>, callOptions: EvaluationOptions = {}): Promise<Evaluation<Q>> {
       const validated = prepareEvaluationRequest(input, { maxInputBytes, limits: backend.limits });
+      // Checked on every backend, like `attribution`, and sent only to OpenRouter, whose request defines them.
+      const traced = traceFields(callOptions);
       // A per-request model meets the same mapping as the client default; the schema already limited the caller's own id.
       const sentModel = validated.model === undefined ? model : mapModel(validated.model);
-      const body = JSON.stringify({ ...validated, model: sentModel });
+      const body = JSON.stringify({ ...validated, model: sentModel, ...(backend.name === "openrouter" ? traced : {}) });
       assertWithinByteLimit(body, maxInputBytes);
       if (callOptions.signal?.aborted) throw new TypeSafeIntegrationError("aborted", `${backend.label} request cancelled before submission.`);
       const budget = evaluateBudget(usage.requestsStarted, maxRequests, ledger.blocked(caps));
@@ -531,7 +561,8 @@ export function createTypeSafe(options: TypeSafeOptions = {}): TypeSafe {
       const attempt = startAttempt();
       const start = performance.now();
       try {
-        const rawResult = await client.systemOne(request, callOptions);
+        // The SDK takes the signal alone; the session and trace already travel in the body.
+        const rawResult = await client.systemOne(request, callOptions.signal === undefined ? {} : { signal: callOptions.signal });
         const result = backend.local ? normalizeScoreLegends(rawResult) : rawResult;
         if (!validResult(result, request.questions)) throw new TypeSafeIntegrationError("response", `${backend.label} returned an unexpected answer or usage format.`);
         // An unreported count is not a count this package can add, price, or charge against a token cap.
@@ -541,7 +572,14 @@ export function createTypeSafe(options: TypeSafeOptions = {}): TypeSafe {
         const cost = (backend.reportsCost === true ? reportedUsd(result.usage) : undefined) ?? (inputTokens * rateFor(sentModel)) / 1e6;
         attempt.succeed(inputTokens, outputTokens, cost);
         syncAuth({ type: "verified" });
-        return { ...result, elapsedMs: Math.round(performance.now() - start) };
+        const { id, provider } = result as { id?: unknown; provider?: unknown };
+        return {
+          ...responseIdentity(id, provider),
+          model: result.model,
+          answers: result.answers,
+          usage: result.usage,
+          elapsedMs: Math.round(performance.now() - start),
+        };
       } catch (error) {
         const safe = safeError(error, backend);
         // The request was submitted, so it counts even when it fails; the reason stays visible in `authState()`.

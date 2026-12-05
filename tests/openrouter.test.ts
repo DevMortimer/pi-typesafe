@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { createTypeSafe, DECISIONS_BACKENDS, DEFAULT_USD_PER_MTOK, noul, openUsageLedger, resolveBackend, TypeSafeIntegrationError } from "../src/index.js";
+import { ask, createTypeSafe, DECISIONS_BACKENDS, DEFAULT_USD_PER_MTOK, noul, openUsageLedger, resolveBackend, TypeSafeIntegrationError } from "../src/index.js";
 import type { BackendEndpoint, TypeSafeBackend } from "../src/index.js";
 
 // An obviously fake key; nothing here reaches a network.
@@ -121,4 +121,74 @@ test("a backend that does not report what it billed is estimated even when its r
     assert.equal(client.getUsage().estimatedUsd, DEFAULT_USD_PER_MTOK);
     assert.equal(ledger.today().estimatedUsd, DEFAULT_USD_PER_MTOK);
   }
+});
+
+test("an evaluation returns OpenRouter's response id, its provider, and the dated model that answered", async () => {
+  const client = createTypeSafe({ apiKey, backend: "openrouter", ledger: openUsageLedger({ path: ledgerPath() }), fetch: async () => reply(10) });
+  const result = await client.evaluate(sample());
+  assert.equal(result.id, "gen-dec-test");
+  assert.equal(result.provider, "TypeSafe");
+  // The id sent was typesafe/jev-1.13; the model is what OpenRouter says served it.
+  assert.equal(result.model, "typesafe/jev-1.13-20260917");
+  const answer = await ask(client, sample());
+  assert.ok(answer.ok);
+  assert.equal(answer.id, "gen-dec-test");
+  assert.equal(answer.provider, "TypeSafe");
+});
+
+test("a missing or malformed response id or provider is left out and never fails the response", async () => {
+  /** A valid Decisions reply with `fields` in place of the usual id and provider. */
+  const served = (fields: Record<string, unknown>) => Response.json({ ...fields, model: "typesafe/jev-1.13-20260917", answers: { yes: { type: "noul", noul: 0.98 } }, usage: { input_tokens: 10, output_tokens: 20 } });
+  const malformed: Array<[string, unknown]> = [
+    ["null", null],
+    ["a number", 1789738314],
+    ["an object", { value: "gen-dec-test" }],
+    ["empty", ""],
+    ["padded", " gen-dec-test"],
+    ["a line break", "gen-dec-test\nX-Injected: 1"],
+    ["a terminal escape", "gen-dec-\u001b[31mtest"],
+    ["non-ASCII", "gen-dec-tést"],
+    ["too long", "g".repeat(257)],
+  ];
+  const gateway: BackendEndpoint = { label: "Gateway", host: "https://gw.example.com", keyEnv: "GATEWAY_JEV_KEY", defaultModel: "jev-latest" };
+  for (const backend of ["openrouter", "typesafe", gateway] as const) {
+    // TypeSafe sends neither field, so an evaluation without them is the ordinary case.
+    const plain = await createTypeSafe({ apiKey, backend, ledger: openUsageLedger({ path: ledgerPath() }), fetch: async () => served({}) }).evaluate(sample());
+    assert.equal(plain.answers.yes.noul, 0.98);
+    assert.equal(Object.hasOwn(plain, "id"), false);
+    assert.equal(Object.hasOwn(plain, "provider"), false);
+    for (const [label, value] of malformed) {
+      const client = createTypeSafe({ apiKey, backend, ledger: openUsageLedger({ path: ledgerPath() }), fetch: async () => served({ id: value, provider: value }) });
+      const result = await client.evaluate(sample());
+      assert.equal(result.answers.yes.noul, 0.98, label);
+      assert.equal(Object.hasOwn(result, "id"), false, label);
+      assert.equal(Object.hasOwn(result, "provider"), false, label);
+      assert.equal(client.getUsage().requestsSucceeded, 1, label);
+    }
+    // Any backend's well-formed id and provider are passed on, at the bounds and with inner spaces.
+    const bounds = await createTypeSafe({ apiKey, backend, ledger: openUsageLedger({ path: ledgerPath() }), fetch: async () => served({ id: "g".repeat(256), provider: "Google AI Studio" }) }).evaluate(sample());
+    assert.equal(bounds.id, "g".repeat(256));
+    assert.equal(bounds.provider, "Google AI Studio");
+  }
+});
+
+test("unvalidated top-level upstream fields are not passed through on evaluate", async () => {
+  const client = createTypeSafe({
+    apiKey,
+    backend: "openrouter",
+    ledger: openUsageLedger({ path: ledgerPath() }),
+    fetch: async () => Response.json({
+      id: "gen-dec-test",
+      provider: "TypeSafe",
+      model: "typesafe/jev-1.13-20260917",
+      answers: { yes: { type: "noul", noul: 0.98 } },
+      usage: { input_tokens: 10, output_tokens: 20 },
+      annotations: [{ type: "url_citation", url: "https://example.com" }],
+      unexpected: "should-not-leak",
+    }),
+  });
+  const result = await client.evaluate(sample());
+  assert.deepEqual(Object.keys(result).sort(), ["answers", "elapsedMs", "id", "model", "provider", "usage"]);
+  assert.equal(Object.hasOwn(result, "annotations"), false);
+  assert.equal(Object.hasOwn(result, "unexpected"), false);
 });
