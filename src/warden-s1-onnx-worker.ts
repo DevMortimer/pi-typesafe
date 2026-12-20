@@ -920,7 +920,14 @@ export function resolveOnnxThreads(
   return Math.max(1, Math.min(4, logical <= 3 ? logical : Math.floor(logical / 2)));
 }
 
-function resolveOnnxProviderCandidates(params: {
+/**
+ * Environment override for the ONNX execution providers. `cpu` forces every session onto the
+ * CPU provider, which is the only value this override understands; any other value is ignored
+ * and the platform defaults apply.
+ */
+const ONNX_PROVIDERS_ENV = "PI_WARDEN_ONNX_PROVIDERS";
+
+export function resolveOnnxProviderCandidates(params: {
   providers?: readonly string[];
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
@@ -931,6 +938,10 @@ function resolveOnnxProviderCandidates(params: {
   }
   const platform = params.platform ?? process.platform;
   const env = params.env ?? process.env;
+  const override = env[ONNX_PROVIDERS_ENV]?.trim().toLowerCase();
+  if (override === "cpu") {
+    return [["cpu"]];
+  }
   if (platform === "linux") {
     const cudaVisible = env.CUDA_VISIBLE_DEVICES?.trim();
     const hasCudaEnv = Boolean(cudaVisible && cudaVisible !== "-1");

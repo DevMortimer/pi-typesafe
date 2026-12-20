@@ -23,10 +23,12 @@ import {
 import type { WardenS1HintState, WardenS1HintTriggerKind } from "../src/hint.js";
 import { ensureApiKey, loginWithPrompt } from "../src/ui.js";
 import { daemonMetadataPath } from "../src/warden-s1-daemon.js";
+import { resolveOnnxProviderCandidates } from "../src/warden-s1-onnx-worker.js";
 
 const ENV_KEYS = [
   "PI_CODING_AGENT_DIR",
   "PI_WARDEN_CACHE_DIR",
+  "PI_WARDEN_ONNX_PROVIDERS",
   "PI_WARDEN_S1_MOCK_WEIGHTS",
   "PI_TYPESAFE_BACKEND",
   "PI_TYPESAFE_MODEL",
@@ -158,6 +160,39 @@ test("WardenS1ModelState derivation table covers every local model state", () =>
   assert.equal(deriveWardenS1ModelState({ ready: false, installed: false, incomplete: false, diagnostic: "unsupported arch" }), "unsupported");
   assert.equal(deriveWardenS1ModelState({ ready: false, installed: false, incomplete: true }), "incomplete");
   assert.equal(deriveWardenS1ModelState({ ready: false, installed: false, incomplete: false }), "not_downloaded");
+});
+
+test("PI_WARDEN_ONNX_PROVIDERS=cpu overrides the platform execution providers", () => {
+  // Windows keeps DirectML first by default; the override moves every session onto the CPU provider.
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "win32", env: {} }),
+    [["dml", "cpu"], ["cpu"]],
+  );
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "win32", env: { PI_WARDEN_ONNX_PROVIDERS: "cpu" } }),
+    [["cpu"]],
+  );
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "win32", env: { PI_WARDEN_ONNX_PROVIDERS: " CPU " } }),
+    [["cpu"]],
+  );
+  // An unknown value is ignored, and an explicit provider argument still wins over the override.
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "win32", env: { PI_WARDEN_ONNX_PROVIDERS: "dml" } }),
+    [["dml", "cpu"], ["cpu"]],
+  );
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "win32", env: { PI_WARDEN_ONNX_PROVIDERS: "cpu" }, providers: ["dml"] }),
+    [["dml"]],
+  );
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "linux", hasNvidiaDevice: true, env: {} }),
+    [["cuda", "cpu"], ["cpu"]],
+  );
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "linux", hasNvidiaDevice: true, env: { PI_WARDEN_ONNX_PROVIDERS: "cpu" } }),
+    [["cpu"]],
+  );
 });
 
 test("one-time Warden-S1 hint fires at most once across sessions on missing cloud key and never writes auth.json or usage.json", async () => {
