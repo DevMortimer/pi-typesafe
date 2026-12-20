@@ -186,7 +186,11 @@ test("PI_WARDEN_ONNX_PROVIDERS=cpu overrides the platform execution providers", 
     [["dml"]],
   );
   assert.deepEqual(
-    resolveOnnxProviderCandidates({ platform: "linux", env: { PI_WARDEN_ONNX_PROVIDERS: "cpu" } }),
+    resolveOnnxProviderCandidates({ platform: "linux", hasNvidiaDevice: true, env: {} }),
+    [["cuda", "cpu"], ["cpu"]],
+  );
+  assert.deepEqual(
+    resolveOnnxProviderCandidates({ platform: "linux", hasNvidiaDevice: true, env: { PI_WARDEN_ONNX_PROVIDERS: "cpu" } }),
     [["cpu"]],
   );
 });
