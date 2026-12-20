@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.19.1
+
+### Fixed
+
+- If Warden-S1 starts on Windows but DirectML fails on the first evaluation, set `PI_WARDEN_ONNX_PROVIDERS=cpu` before starting the ONNX worker to run on CPU instead. This also works on Linux with CUDA. Restart the shared daemon for the setting to take effect. Thanks to @Bonzokoles for the fix and Windows testing (#56, #57).
+
 ## 0.19.0
 
 ### Added
