@@ -52,6 +52,21 @@ steps or dispatch `CI` from the Actions page after this workflow is on `main`.
 Successful runs retain an `npm-package` artifact for 14 days. It contains the
 verified tarball and `SHA256SUMS`; tag runs also include release notes.
 
+## Main delivery check
+
+A push to `main` also runs **Main delivery**, which holds the rule that every
+change reaches `main` through a pull request. It reads the commits the push added
+on `main`'s first-parent line and fails unless each one is a pull-request merge —
+a squash subject ending `(#123)`, or GitHub's `Merge pull request #123 from ...` —
+or was authored by the repository owner, whose release commits and tags go
+straight to `main`. A merge commit is the landing event, so the branch commits it
+carries are not judged again. Authorship is the GitHub account behind the commit
+email, which need not resemble the author name in the commit. Pull-request merges
+are known from their subject, so the check reads GitHub's API only for the other
+commits. The job is skipped on pull requests, the merge queue, and tags, so it is
+not part of **CI passed**; a failed **Main delivery** run on `main` reports a
+direct push that bypassed the rule.
+
 ## Release delivery
 
 A tag run must pass the same checks. Before packaging, it must also prove:
