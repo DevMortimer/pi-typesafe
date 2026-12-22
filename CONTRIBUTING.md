@@ -13,6 +13,7 @@ pi-typesafe is the TypeSafe client other Pi extensions build on: key storage, co
 1. `npm ci`, then `npm run check` (build, typecheck, offline tests with an injected `fetch`). It must pass before and after your change.
 2. Behaviour changes come with tests in `tests/`. Everything is testable offline through the `fetch` option; no test may need a key or the network.
 3. `npm run test:live` sends one billable request with your own key. Run it when you touch the transport or the response validation and say so in the PR.
+4. Never end a shell pipeline in `head` or `tail`: the cut loses the evidence behind the lines you kept. Write the full output to a file and read the ranges you need from it, or select them up front with `jq`, `rg -A/-B` or `awk` and say how many you left out.
 
 ## Rules the code keeps
 
