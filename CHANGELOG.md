@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.19.2
+
+### Fixed
+
+- Start the Warden-S1 ONNX worker with a real Node.js executable when the host is a compiled Pi or another non-Node runtime. A trimmed, nonblank `PI_WARDEN_NODE_BIN` overrides the runtime; otherwise a Node-named `process.execPath` is preserved, then Node is sought on `PATH`. Invalid overrides and missing Node fail with actionable errors instead of launching the host executable. Restart the shared daemon after changing the override (#61).
+
+### Changed
+
+- Remove the macOS Node 24 job from CI. Linux Node 22.19.0, 24, and 26, Bun, workflow, and package checks remain (#61).
+
 ## 0.19.1
 
 ### Fixed
